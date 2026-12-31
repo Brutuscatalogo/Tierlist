@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Tierlist de Metas 2027</title>
+<meta name="claude:search" content="Tierlist de metas pessoais para 2027, em níveis S, A, B e C. Dá para marcar cada meta como feita, mudar de nível e acompanhar o progresso.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1c1a;--mute:#6f6b64;--line:#e2dfd8;--ok:#1f8a4c}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#201f1d;--ink:#f1efe9;--mute:#a29d93;--line:#34322e;--ok:#4cc27e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,sans-serif;padding:20px 14px 40px}
+main{max-width:640px;margin:0 auto}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+h1{margin:0 0 4px;font-size:28px;letter-spacing:-.02em}
+#count{color:var(--mute);margin:0 0 8px}
+.bar{height:10px;background:var(--line);border-radius:9px;overflow:hidden;margin-bottom:18px}
+#fill{height:100%;width:0;background:var(--ok);transition:width .3s}
+</style>
+<h1>Metas 2027</h1>
+<p id="count">Carregando…</p>
+<div class="bar"><div id="fill"></div></div>
+<style>
+.tier{display:flex;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:10px;background:var(--card)}
+.tag{width:80px;text-align:center;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#1d1c1a;font-weight:800;font-size:26px}
+.tag small{font-size:10px;font-weight:600;text-transform:uppercase}
+.list{flex:1;min-width:0;padding:4px 10px}
+.item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.check{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid var(--mute);background:none;color:transparent;font-size:18px;font-weight:700;cursor:pointer}
+.done .check{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.name{flex:1;min-width:0}
+.done .name{text-decoration:line-through;color:var(--mute)}
+select{flex:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 4px;font:inherit;font-size:14px}
+.empty{color:var(--mute);font-size:14px;padding:14px 0;margin:0}
+button:disabled,select:disabled{opacity:.5}
+#add{display:flex;gap:8px;margin-top:6px}
+#add input{flex:1;min-width:0;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+#add select{font-size:16px}
+#add button{flex-basis:100%;background:var(--ink);color:var(--bg);border:0;border-radius:10px;padding:12px;font:inherit;font-weight:700;cursor:pointer}
+#add{flex-wrap:wrap}
+.del{flex:none;background:none;border:0;color:var(--mute);font:inherit;padding:6px;cursor:pointer}
+#note{color:var(--mute);font-size:13px;margin-top:14px}
+#add[hidden],#codigo[hidden]{display:none}
+#codigo{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+#codigo input,#codigo button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px;font:inherit}
+#auth{margin-top:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer}
+</style>
+<div id="board"></div>
+<form id="add" hidden>
+<input id="new" maxlength="80" placeholder="Nova meta" aria-label="Nova meta" autocomplete="off">
+<select id="newtier" aria-label="Nível da nova meta"><option>S</option><option>A</option><option selected>B</option><option>C</option></select>
+<button id="addbtn" disabled>+ Adicionar meta</button>
+</form>
+<p id="note" role="status"></p>
+<button id="auth" type="button">Editar</button>
+<form id="codigo" hidden>
+<input id="cod" type="password" required placeholder="Código de edição" aria-label="Código de edição" autocomplete="off">
+<button>Liberar edição</button>
+</form>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const TIERS=[["S","Prioridade","#ff7b7b"],["A","Muito alta","#ffb867"],["B","Importante","#ffe27a"],["C","Bônus","#9fe08a"]];
+const URL_SB="https://xhfufbamnfuxhxmtncim.supabase.co";
+const KEY_SB="sb_publishable_rwWxrH-IAlivd2vNL4YRuQ_bOTLZG_o";
+const $=id=>document.getElementById(id);
+let sb=null,metas=[],ready=false,editor=false,pedido=0;
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+const aviso=t=>$("note").textContent=t;
+function render(){
+  $("add").hidden=!editor;$("addbtn").disabled=!ready;
+  $("auth").textContent=editor?"Concluir edição":"Editar";
+  if(!ready)return;
+  const board=$("board");board.textContent="";
+  for(const [t,label,color] of TIERS){
+    const row=el("section","tier"),tag=el("div","tag",t),list=el("div","list");
+    tag.style.background=color;tag.append(el("small","",label));tag.title=label;
+    for(const m of metas.filter(m=>m.tier===t)){
+      const item=el("div","item"+(m.done?" done":""));
+      const b=el("button","check","✓");b.disabled=!editor;b.setAttribute("aria-pressed",m.done);b.setAttribute("aria-label","Marcar como feita: "+m.name);
+      b.onclick=()=>gravar(sb.from("metas").update({done:!m.done}).eq("id",m.id));
+      item.append(b,el("span","name",m.name));
+      if(editor){
+        const sel=el("select");sel.setAttribute("aria-label","Nível de: "+m.name);
+        for(const [v] of TIERS)sel.add(new Option(v,v,false,v===t));
+        sel.onchange=()=>gravar(sb.from("metas").update({tier:sel.value}).eq("id",m.id));
+        item.append(sel);
+        if(m.custom){
+          const x=el("button","del","✕");x.setAttribute("aria-label","Apagar: "+m.name);
+          x.onclick=()=>{if(x.dataset.sure)gravar(sb.from("metas").delete().eq("id",m.id));else{x.dataset.sure=1;x.textContent="Apagar?"}};
+          item.append(x);
+        }
+      }
+      list.append(item);
+    }
+    if(!list.children.length)list.append(el("p","empty","Nada aqui."));
+    row.append(tag,list);board.append(row);
+  }
+  const done=metas.filter(m=>m.done).length;
+  $("count").textContent=done+" de "+metas.length+" feitas"+(metas.length&&done===metas.length?" 🎉":"");
+  $("fill").style.width=(metas.length?done/metas.length*100:0)+"%";
+}
+async function carregar(){
+  const n=++pedido;
+  const {data,error}=await sb.from("metas").select("*").order("created_at").order("id");
+  if(n!==pedido)return;
+  if(error){aviso("Não consegui carregar as metas. Recarregue a página.");return}
+  metas=data;ready=true;render();
+}
+async function gravar(consulta){
+  const {data,error}=await consulta.select();
+  const ok=!error&&data.length>0;
+  aviso(ok?"Salvo.":"Não salvou. Confira a internet e se o código de edição está certo.");
+  await carregar();
+  return ok;
+}
+$("add").onsubmit=async e=>{
+  e.preventDefault();
+  const name=$("new").value.trim();if(!name||!ready)return;
+  if(await gravar(sb.from("metas").insert({id:"x"+Date.now(),name,tier:$("newtier").value,done:false,custom:true})))$("new").value="";
+};
+let chave="",dono=false;
+function conectar(k){
+  return window.supabase.createClient(URL_SB,KEY_SB,{auth:{persistSession:false},global:{headers:k?{"x-chave":k}:{}}});
+}
+async function liberar(k){
+  if(!/^[\w-]+$/.test(k)){aviso("Código inválido.");return}
+  const teste=conectar(k);
+  const {data,error}=await teste.rpc("sou_dono");
+  if(error){aviso("Sem conexão com o salvamento. Tente de novo.");return}
+  if(!data){aviso("Código inválido.");return}
+  chave=k;sb=teste;dono=editor=true;
+  try{localStorage.setItem("chave",k)}catch(e){}
+  $("codigo").hidden=true;$("cod").value="";aviso("Edição liberada.");render();
+}
+$("auth").onclick=()=>{
+  if(dono){editor=!editor;aviso("");render();return}
+  $("codigo").hidden=!$("codigo").hidden;
+  if(!$("codigo").hidden)$("cod").focus();
+};
+$("codigo").onsubmit=e=>{e.preventDefault();if(sb)liberar($("cod").value.trim().replace(/^.*#editar=/,""))};
+function doLink(){
+  const m=location.hash.match(/^#editar=([\w-]+)$/);
+  if(!m)return "";
+  try{history.replaceState(null,"",location.pathname)}catch(e){}
+  return m[1];
+}
+addEventListener("hashchange",()=>{const k=doLink();if(k&&sb)liberar(k)});
+if(window.supabase){
+  sb=conectar("");
+  let guardada="";
+  try{guardada=localStorage.getItem("chave")||""}catch(e){}
+  const k=doLink()||guardada;
+  if(k)liberar(k);
+  sb.channel("metas").on("postgres_changes",{event:"*",schema:"public",table:"metas"},carregar).subscribe(s=>{if(s==="SUBSCRIBED")carregar()});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)carregar()});
+  carregar();
+}else{$("count").textContent="Sem conexão. Recarregue a página."}
+</script>
+</body>
+</html>
